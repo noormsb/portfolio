@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FOPL Web Scraping Hacks</title>
+</head>
+<body>
+  <h1>FOPL Web Scraping Hacks</h1>
+  <h2>Popcorn Hack 1</h2>
+  <pre id="hack1"></pre>
+  <p>The book name changed but the class is still the same, so the selector still works.</p>
+  <p><b>Reflection 1:</b> I expect h2 to return FOPL book sale catalog since thats the heading. To get the book name I would use .book-title.</p>
+
+  <h2>Popcorn Hack 2</h2>
+  <pre id="hack2"></pre>
+  <p>The problem was that page.querySelector kept getting the first book on the page. with row.querySelector we get the title from the row we are on.</p>
+
+  <h2>Popcorn Hack 3</h2>
+  <pre id="hack3"></pre>
+  <p>If theres no price, continue just skips that book. I changed &lt;= to &lt; because we only want books that cost less than $5, not ones that cost exactly $5. Moving the sold out book to the top still gives the same results.</p>
+
+  <h2>Homework Hack</h2>
+  <pre id="homework"></pre>
+  <p><b>Reflection 2:</b> The row.querySelector(".book-title") line would no longer find the book title. we just need to change .book-title to .title wherever its used.</p>
+  <h2>Apply It to Your Project</h2>
+  <p>Each book is in its own .book-listing element. We can get the title and price from it, but the price might not be there if the book is sold out. I would add a book or remove its price and run the code again to make sure the other books still have the right prices.</p>
+
+  <script>
+    // Popcorn Hack 1: Get the actual book title instead of the heading.
+    const source1 = `<h2>FOPL book sale catalog</h2>
+    <ol>
+      <li class="book-listing" data-genre="Mystery">
+        <b class="book-title">The Missing Key</b>
+        <span class="price" data-cents="498">$4.98</span>
+      </li>
+    </ol>`;
+
+    const page1 = new DOMParser().parseFromString(source1, "text/html");
+    const renamedPage = new DOMParser().parseFromString(
+      source1.replace("The Missing Key", "The Second Key"), "text/html"
+    );
+
+    // Prediction and test: h2 gives FOPL book sale catalog.
+    // Corrected selector: The Missing Key.
+    // After renaming: The Second Key.
+    document.querySelector("#hack1").textContent =
+      "Starter: " + page1.querySelector("h2").textContent + "\n" +
+      "Corrected: " + page1.querySelector(".book-title").textContent + "\n" +
+      "Renamed: " + renamedPage.querySelector(".book-title").textContent;
+
+    // reusing these books for the other hacks
+    const missingKey = `<li class="book-listing" data-genre="Mystery"><b class="book-title">The Missing Key</b> <span class="price" data-cents="498">$4.98</span></li>`;
+    const silentClock = `<li class="book-listing" data-genre="Mystery"><b class="book-title">The Silent Clock</b> <em>Sold out</em></li>`;
+    const coastalTrails = `<li class="book-listing" data-genre="Travel"><b class="book-title">Coastal Trails</b> <span class="price" data-cents="495">$4.95</span></li>`;
+    const lockedRoom = `<li class="book-listing" data-genre="Mystery"><b class="book-title">The Locked Room</b> <span class="price" data-cents="500">$5.00</span></li>`;
+    const lastClue = `<li class="book-listing" data-genre="Mystery"><b class="book-title">The Last Clue</b> <span class="price" data-cents="499">$4.99</span></li>`;
+
+    const source2 = `<h2>FOPL book sale catalog</h2><ol>${missingKey}${coastalTrails}${lockedRoom}</ol>`;
+    const source2Added = source2.replace("</ol>", lastClue + "</ol>");
+
+    // Popcorn Hack 2: Search the current row, not the whole page.
+    function getBookNames(source) {
+      const page = new DOMParser().parseFromString(source, "text/html");
+      const names = [];
+      for (const row of page.querySelectorAll(".book-listing")) {
+        const bookTitle = row.querySelector(".book-title");
+        names.push(bookTitle.textContent);
+      }
+      return names.join("\n");
+    }
+
+    // Original: The Missing Key, Coastal Trails, The Locked Room.
+    // Added a fourth book: The Last Clue appears on its own line.
+    document.querySelector("#hack2").textContent =
+      "Original catalog:\n" + getBookNames(source2) +
+      "\n\nAfter adding a fourth book:\n" + getBookNames(source2Added);
+
+    // Popcorn Hack 3: Skip books with no price and only get books under $5.
+    const source3 = `<h2>FOPL book sale catalog</h2><ol>${missingKey}${silentClock}${coastalTrails}${lockedRoom}</ol>`;
+    const source3Reordered = `<h2>FOPL book sale catalog</h2><ol>${silentClock}${missingKey}${coastalTrails}${lockedRoom}</ol>`;
+
+    function booksUnderFive(source) {
+      const page = new DOMParser().parseFromString(source, "text/html");
+      const matches = [];
+      for (const row of page.querySelectorAll(".book-listing")) {
+        const price = row.querySelector(".price");
+        if (!price) continue;
+        if (Number(price.dataset.cents) < 500) {
+          matches.push(row.querySelector(".book-title").textContent);
+        }
+      }
+      return matches.join(", ");
+    }
+
+    // Original order: The Missing Key, Coastal Trails.
+    // Sold-out row moved to the top: The Missing Key, Coastal Trails.
+    document.querySelector("#hack3").textContent =
+      "Original order: " + booksUnderFive(source3) +
+      "\nSold-out book first: " + booksUnderFive(source3Reordered);
+
+    // Homework Hack: Get the mystery books that are available and cost less than the cutoff.
+    const genre = "Mystery";
+    const cutoffCents = 500;
+    const source4 = source3.replace("</ol>", lastClue + "</ol>");
+
+    function buildShortlist(source, cutoff) {
+      const page = new DOMParser().parseFromString(source, "text/html");
+      const results = [];
+      for (const row of page.querySelectorAll(".book-listing")) {
+        const price = row.querySelector(".price");
+        // Skip The Silent Clock since it's sold out and has no price.
+        if (!price) continue;
+        // skip Coastal Trails since its a travel book
+        if (row.dataset.genre !== genre) continue;
+        // The Locked Room is excluded because it costs exactly $5.
+        if (Number(price.dataset.cents) < cutoff) {
+          const bookTitle = row.querySelector(".book-title");
+          results.push(bookTitle.textContent + " — " + price.textContent);
+        }
+      }
+      return results.length > 0 ? results.join("\n") : "No matches";
+    }
+
+    // Test 1: Original catalog, cutoff 500 cents.
+    // The Missing Key — $4.98
+    // Test 2: Added The Last Clue, cutoff 500 cents.
+    // The Missing Key — $4.98
+    // The Last Clue — $4.99
+    // Test 3: Added The Last Clue, cutoff 495 cents.
+    // No matches
+    // Restored cutoff: 500 cents.
+    document.querySelector("#homework").textContent =
+      "Test 1 (original catalog):\n" + buildShortlist(source3, cutoffCents) +
+      "\n\nTest 2 (added The Last Clue):\n" + buildShortlist(source4, cutoffCents) +
+      "\n\nTest 3 (495-cent cutoff):\n" + buildShortlist(source4, 495) +
+      "\n\nFinal shortlist (500-cent cutoff restored):\n" + buildShortlist(source4, cutoffCents);
+  </script>
+</body>
+</html>
